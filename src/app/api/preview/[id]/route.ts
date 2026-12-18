@@ -1,6 +1,7 @@
 import { Issue } from "@/schemas"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from '@/lib/prisma'
+import { renderShareHead } from '@/lib/h5-share'
 
 // Ensure this route runs on Node.js runtime (Prisma is not supported on Edge)
 export const runtime = 'nodejs'
@@ -43,48 +44,18 @@ export async function GET(
         if (!submissions) {
             return new NextResponse('Not Found', { status: 404 })
         }
-        const htmlContent = content.html || '';
-        let firstImageUrl: string | null = null;
         const siteUrl = 'https://kls.wxkltx.cn';
         const currentSearchParams = new URLSearchParams(request.nextUrl.search);
         currentSearchParams.delete('openid');
         const search = currentSearchParams.toString() ? `?${currentSearchParams.toString()}` : '';
         const pageUrl = `${siteUrl}${request.nextUrl.pathname}${search}`;
-        const shareTitle = data.title || '分享标题';
-
-        const imageMatch = htmlContent.match(/<img[^>]+src=\"((?!data:image)[^\"]+)\"/);
-        if (imageMatch && imageMatch[1]) {
-            let rawImageUrl = imageMatch[1];
-            if (rawImageUrl && !rawImageUrl.startsWith('http')) {
-                if (rawImageUrl.startsWith('/')) {
-                    firstImageUrl = siteUrl + rawImageUrl;
-                } else {
-                    firstImageUrl = siteUrl + '/' + rawImageUrl;
-                }
-            } else {
-                firstImageUrl = rawImageUrl;
-            }
-        }
-        console.log('firstImageUrl', firstImageUrl)
-
-        // 如果提取到了图片，加上 OSS 参数，否则使用备用 URL
-        const shareImageUrl = firstImageUrl
-        ? `${firstImageUrl}?x-oss-process=image/resize,w_120,m_lfit/format,png/quality,q_80`
-        : 'https://kls.wxkltx.cn/jqW5VZWRkOFTnfh44oRZqVTv2lV9I9.jpg'; // <-- 重要：请替换为你的备用图片URL
-    
-    
-
         const html = `
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>${data.title || '预览'}</title>
-    <meta property="og:title" content="${data.title || '分享标题'}" />
-    ${firstImageUrl ? `<meta property="og:image" content="${firstImageUrl}?x-oss-process=image/resize,w_120,m_lfit/format,png/quality,q_80" />` : ''} 
-    <meta property="og:url" content="${pageUrl}" />
-    <meta property="og:type" content="article" /> 
+    ${renderShareHead(content.html || '', data.title, pageUrl)}
     <script src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js"></script>
     <!-- Bootstrap CSS -->
     <link rel="stylesheet" href="/bootstrap-5.3.3-dist/css/bootstrap.min.css">
@@ -159,9 +130,9 @@ export async function GET(
 
                 wx.ready(function() {
                     const shareConfig = {
-                        title: '${shareTitle}',
-                        link: '${pageUrl}',
-                        imgUrl: '${shareImageUrl}',
+                        title: document.head.querySelector('meta[property="og:title"]').content,
+                        link: document.head.querySelector('meta[property="og:url"]').content,
+                        imgUrl: document.head.querySelector('meta[property="og:image"]').content,
                         success: function () {},
                         cancel: function () {},
                         fail: function (res) {}
